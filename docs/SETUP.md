@@ -18,7 +18,7 @@ Connect FiestaBoard to your Spotify account to show what's playing, how far thro
 - FiestaBoard 9.5.0 or later (the plugin's settings have an **Account connection** section).
 - Open FiestaBoard by its local address, such as `http://192.168.1.50:4420`, when you sign in.
 
-FiestaBoard only reads your playback. It can't play, pause, skip, or change anything in your account.
+FiestaBoard reads your playback. It can also play and pause, but only when you press a button on a display that offers it. It can't skip, or change anything in your account.
 
 ## Quick Setup
 
@@ -134,7 +134,7 @@ Play something on Spotify on any device. The board updates on the next refresh (
 | Tidy Track Titles | No | On | Drop remaster and featuring notes from track titles |
 | Refresh Interval (seconds) | No | 15 | How often to check Spotify (10-300) |
 
-The connection itself is made with the **Sign in with Spotify** button, not a setting. The plugin asks Spotify for three read-only permissions: `user-read-playback-state`, `user-read-currently-playing` and `user-read-recently-played`.
+The connection itself is made with the **Sign in with Spotify** button, not a setting. The plugin asks Spotify for three read-only permissions, `user-read-playback-state`, `user-read-currently-playing` and `user-read-recently-played`, and for `user-modify-playback-state` to play and pause.
 
 **Environment variables:** none. The Client ID is entered in the plugin's settings.
 
@@ -169,6 +169,11 @@ The connection itself is made with the **Sign in with Spotify** button, not a se
 **The board shows LAST PLAYED although music is playing**
 
 - Spotify only reports playback on your account's active device. Private sessions and some devices (for example, some smart speakers playing through their own service) aren't reported.
+
+**A display's button does not play or pause**
+
+- If you signed in before the plugin could do this, press **Reconnect** in its **Account connection** section and agree to the new permission.
+- Something must have played recently on one of your devices. Spotify has nothing to resume otherwise.
 
 **The playlist name is empty**
 

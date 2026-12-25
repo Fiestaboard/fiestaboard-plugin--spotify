@@ -83,6 +83,7 @@ class TestManifest:
 
     def test_scopes_are_the_least_the_endpoints_need(self, manifest_data):
         assert sorted(manifest_data["oauth"]["scopes"]) == [
+            "user-modify-playback-state",
             "user-read-currently-playing",
             "user-read-playback-state",
             "user-read-recently-played",
