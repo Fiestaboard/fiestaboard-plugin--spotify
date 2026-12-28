@@ -17,6 +17,8 @@ Endpoints (Spotify Web API):
 * ``GET /me/player/queue``                up next
 * ``GET /me/player/recently-played``      last track when nothing is playing
 * ``GET /playlists/{id}?fields=name``     the playlist name for the context
+* ``PUT /me/player/pause`` and ``/play``   only when something calls
+  :meth:`SpotifyPlugin.toggle_playback`, such as a button on a display
 """
 
 import logging
@@ -37,6 +39,8 @@ logger = logging.getLogger(__name__)
 API_BASE = "https://api.spotify.com/v1"
 USER_AGENT = "FiestaBoard Spotify Plugin (https://github.com/Fiestaboard/fiestaboard-plugin--spotify)"
 REQUEST_TIMEOUT_SECONDS = 10
+# Someone is waiting for the button they pressed.
+CONTROL_TIMEOUT_SECONDS = 5
 
 # Every board a plugin renders on asks for its own data (the platform caches
 # per board shape), so a Flagship and a Note would each call Spotify. One
@@ -77,6 +81,11 @@ FORBIDDEN_ERROR = (
     "Spotify refused access (403). In the Spotify Developer Dashboard, add your Spotify account "
     "under User Management, and check the app owner has Spotify Premium."
 )
+CONTROL_REFUSED_ERROR = (
+    "Spotify refused to play or pause (403). Open this plugin's settings and press Reconnect to allow it. "
+    "It also needs Spotify Premium"
+)
+NO_DEVICE_ERROR = "Nothing to play or pause: start something in Spotify on one of your devices first"
 
 CLIENT_ID_RE = re.compile(r"^[0-9a-fA-F]{32}$")
 
@@ -421,6 +430,61 @@ class SpotifyPlugin(PluginBase):
         self._recent = items[0] if items else None
         self._recent_at = _monotonic()
         return self._recent
+
+    # ------------------------------------------------------------------
+    # Play and pause
+    # ------------------------------------------------------------------
+
+    def toggle_playback(self) -> bool:
+        """Pause what is playing, or resume it. Returns whether it plays now.
+
+        For other plugins, such as a display with a button. Raises
+        ``SpotifyError`` with a message for the user. A failure here never
+        starts a cooldown: the board keeps showing what is playing.
+        """
+        get_token = getattr(self, "get_oauth_token", None)
+        token = get_token() if get_token else None
+        if not token:
+            raise SpotifyError(NOT_CONNECTED_ERROR, transient=False, cooldown=0)
+        with self._lock:
+            if self._in_cooldown(token):
+                raise self._cooldown_error
+            snapshot = self._snapshot
+            # Spotify can still report the old state just after a change, so
+            # a second press goes by what the first one did.
+            if snapshot is not None and _monotonic() - self._snapshot_at < SNAPSHOT_TTL_SECONDS:
+                player = snapshot["player"]
+            else:
+                player = self._get(token, "/me/player", {"additional_types": "episode"})
+            plays = not (player or {}).get("is_playing")
+            self._control(token, "play" if plays else "pause")
+            if player and snapshot is not None:
+                self._snapshot = {**snapshot, "player": {**player, "is_playing": plays}}
+                self._snapshot_at = _monotonic()
+            else:
+                self._snapshot = None
+            return plays
+
+    def _control(self, token: str, command: str) -> None:
+        """Send *command* to the device that is playing, or last was."""
+        try:
+            response = requests.put(
+                f"{API_BASE}/me/player/{command}",
+                headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT, "Content-Length": "0"},
+                timeout=CONTROL_TIMEOUT_SECONDS,
+            )
+        except requests.exceptions.RequestException as exc:
+            raise SpotifyError(f"Could not reach Spotify: {type(exc).__name__}", transient=True, cooldown=0)
+        status = response.status_code
+        if 200 <= status < 300:
+            return
+        known = {401: UNAUTHORIZED_ERROR, 403: CONTROL_REFUSED_ERROR, 404: NO_DEVICE_ERROR}
+        message = known.get(status, f"Spotify did not {command} (HTTP {status})")
+        try:
+            detail = str(response.json()["error"]["message"])
+        except (ValueError, KeyError, TypeError):
+            detail = ""
+        raise SpotifyError(f"{message} [{detail}]" if detail else message, transient=False, cooldown=0)
 
     # ------------------------------------------------------------------
     # fetch_data

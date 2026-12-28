@@ -121,18 +121,20 @@ UP NEXT
 | `tidy_titles` | boolean | No | `true` | Drop `- Remastered 2011` and `(feat. ...)` from track titles |
 | `refresh_seconds` | integer | No | `15` | How often to ask Spotify what's playing (10-300) |
 
-The sign-in itself is not a setting: press **Sign in with Spotify** in the plugin's **Account connection** section. The manifest's `oauth` block declares Spotify's authorization and token endpoints with the relay flow (authorization code with PKCE, no client secret) and these read-only scopes:
+The sign-in itself is not a setting: press **Sign in with Spotify** in the plugin's **Account connection** section. The manifest's `oauth` block declares Spotify's authorization and token endpoints with the relay flow (authorization code with PKCE, no client secret) and these scopes:
 
 | Scope | Used for |
 |-------|----------|
 | `user-read-playback-state` | `GET /me/player` (track, progress, device, shuffle, repeat, context) and the queue |
 | `user-read-currently-playing` | `GET /me/player/queue` (Spotify requires both scopes for it) |
 | `user-read-recently-played` | `GET /me/player/recently-played` (the last played track) |
+| `user-modify-playback-state` | `PUT /me/player/play` and `/pause`, only when a display's button asks for it |
 
 No environment variables: the client ID lives in the plugin settings because the platform reads it from there.
 
 ## Features
 
+- Lets a display with a button play and pause (`toggle_playback()`), on whichever device is playing. If you signed in before this was added, press **Reconnect** once to allow it
 - Signs in with FiestaBoard's account connection, so it works on a board that lives on your home network. PKCE only, no client secret; FiestaBoard stores and refreshes the tokens and the plugin asks for the current one on every refresh
 - Tracks and podcast episodes, paused state, ad breaks, and nothing playing (Spotify's `204 No Content`)
 - Last played track when nothing is playing, with how long ago

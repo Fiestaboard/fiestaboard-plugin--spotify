@@ -40,7 +40,7 @@ class FakeResponse:
 
 
 class FakeSpotify:
-    """Answers requests.get the way the Spotify Web API would."""
+    """Answers requests.get and requests.put the way the Spotify Web API would."""
 
     def __init__(self):
         self.player = player_state()
@@ -85,6 +85,21 @@ class FakeSpotify:
             return FakeResponse(body)
         raise AssertionError(f"Unexpected Spotify request: {url}")  # pragma: no cover
 
+    def put(self, url, headers=None, timeout=None):
+        self.calls.append((url, {"headers": headers, "timeout": timeout}))
+        path = url[len(API) :]
+        queued = self.overrides.get(path)
+        if queued:
+            response = queued.popleft()
+            if isinstance(response, Exception):
+                raise response
+            return response
+        assert path in ("/me/player/play", "/me/player/pause")
+        if self.player is None:
+            return FakeResponse({"error": {"status": 404, "message": "No active device found"}}, 404)
+        self.player = {**self.player, "is_playing": path.endswith("play")}
+        return FakeResponse(None, 204)
+
 
 class Clock:
     """A controllable stand-in for time.monotonic()."""
@@ -115,7 +130,10 @@ def clock():
 @pytest.fixture
 def spotify_api():
     fake = FakeSpotify()
-    with patch("plugins.spotify.requests.get", side_effect=fake):
+    with (
+        patch("plugins.spotify.requests.get", side_effect=fake),
+        patch("plugins.spotify.requests.put", side_effect=fake.put),
+    ):
         yield fake
 
 
